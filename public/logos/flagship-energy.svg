@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <rect x="8" y="8" width="144" height="144" rx="32" fill="#F7F5F0" stroke="#163A2C" stroke-width="4"/>
+  <circle cx="80" cy="74" r="34" fill="#163A2C"/>
+  <path d="M84 48L64 78H79L75 102L97 70H81L84 48Z" fill="#B8974A"/>
+  <text x="80" y="134" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" font-weight="700" fill="#163A2C" letter-spacing="1.2">ENERGY CELL</text>
+</svg>

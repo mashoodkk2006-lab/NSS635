@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <circle cx="80" cy="80" r="74" fill="#F7F5F0" stroke="#163A2C" stroke-width="4"/>
+  <circle cx="80" cy="80" r="66" stroke="#B8974A" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <path d="M80 28L120 46V80C120 106 102 124 80 134C58 124 40 106 40 80V46L80 28Z" fill="#163A2C"/>
+  <path d="M80 37L111 51V79C111 100 97 115 80 123C63 115 49 100 49 79V51L80 37Z" fill="#F7F5F0"/>
+  <path d="M58 92H102V98H58V92Z" fill="#163A2C"/>
+  <path d="M64 62H96L80 50L64 62Z" fill="#B8974A"/>
+  <rect x="66" y="66" width="5" height="22" rx="1" fill="#163A2C"/>
+  <rect x="77.5" y="66" width="5" height="22" rx="1" fill="#163A2C"/>
+  <rect x="89" y="66" width="5" height="22" rx="1" fill="#163A2C"/>
+  <text x="80" y="114" text-anchor="middle" font-family="Georgia, serif" font-size="11" font-weight="700" fill="#163A2C" letter-spacing="1.5">AAEC</text>
+</svg>

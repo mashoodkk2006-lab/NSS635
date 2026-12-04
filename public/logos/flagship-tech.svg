@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <rect x="8" y="8" width="144" height="144" rx="32" fill="#F7F5F0" stroke="#163A2C" stroke-width="4"/>
+  <rect x="44" y="46" width="72" height="52" rx="8" fill="#163A2C"/>
+  <path d="M64 66L56 72L64 78M96 66L104 72L96 78M84 62L76 82" stroke="#B8974A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M66 108H94" stroke="#163A2C" stroke-width="4" stroke-linecap="round"/>
+  <text x="80" y="134" text-anchor="middle" font-family="Georgia, serif" font-size="10" font-weight="700" fill="#163A2C" letter-spacing="1.2">TECH WING</text>
+</svg>

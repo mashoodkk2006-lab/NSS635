@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <rect x="8" y="8" width="144" height="144" rx="32" fill="#F7F5F0" stroke="#163A2C" stroke-width="4"/>
+  <path d="M80 108C80 108 46 86 46 62C46 50 55 42 66 42C73 42 78 46 80 51C82 46 87 42 94 42C105 42 114 50 114 62C114 86 80 108 80 108Z" fill="#163A2C"/>
+  <path d="M58 72H70L75 62L83 84L89 72H102" stroke="#B8974A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="80" y="134" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" font-weight="700" fill="#163A2C" letter-spacing="1.2">AROGYAM</text>
+</svg>

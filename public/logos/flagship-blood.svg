@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <rect x="8" y="8" width="144" height="144" rx="32" fill="#F7F5F0" stroke="#163A2C" stroke-width="4"/>
+  <path d="M80 34C80 34 50 68 50 90C50 107 63.4 120 80 120C96.6 120 110 107 110 90C110 68 80 34 80 34Z" fill="#163A2C"/>
+  <path d="M80 74V100M67 87H93" stroke="#B8974A" stroke-width="5" stroke-linecap="round"/>
+  <text x="80" y="138" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" font-weight="700" fill="#163A2C" letter-spacing="1.2">BLOOD CELL</text>
+</svg>
