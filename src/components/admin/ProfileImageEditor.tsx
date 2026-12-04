@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { ImageConfig } from "@/types/portfolio";
 import { DEFAULT_IMAGE_CONFIG } from "@/types/portfolio";
+import { prepareImageForUpload } from "@/lib/client-image";
 import { PortraitFrame } from "@/components/portfolio/PortraitFrame";
 
 interface ProfileImageEditorProps {
@@ -77,15 +78,24 @@ export function ProfileImageEditor({
     setUploading(true);
 
     try {
+      const optimizedFile = await prepareImageForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", optimizedFile);
       formData.append("category", "profiles");
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
         body: formData,
       });
-      const data = (await res.json()) as { url?: string; error?: string };
+      const text = await res.text();
+      let data: { url?: string; error?: string } = {};
+      try {
+        data = JSON.parse(text) as { url?: string; error?: string };
+      } catch {
+        throw new Error(
+          res.ok ? "Invalid server response." : `Upload failed (status ${res.status}).`
+        );
+      }
 
       if (!res.ok || !data.url) {
         throw new Error(data.error || "Failed to upload image.");
@@ -96,7 +106,7 @@ export function ProfileImageEditor({
         originalImageUrl: data.url,
         imageConfig: {
           ...DEFAULT_IMAGE_CONFIG,
-          bgRemoved: file.type === "image/png",
+          bgRemoved: optimizedFile.type === "image/png",
         },
       });
       setStatusMessage("Portrait uploaded. Drag or use controls to frame it.");
