@@ -30,7 +30,7 @@ export function isLocalRembgAvailable(): boolean {
       globalForBg.__localRembgAvailable = false;
       return false;
     }
-    execFileSync(getPythonCommand(), ["-c", "import rembg, PIL"], {
+    execFileSync(/*turbopackIgnore: true*/ getPythonCommand(), ["-c", "import rembg, PIL"], {
       stdio: "ignore",
       timeout: 8000,
     });
@@ -60,7 +60,7 @@ export async function removeBackgroundLocally(
   outputPath: string
 ): Promise<void> {
   const scriptPath = getScriptPath();
-  await execFileAsync(getPythonCommand(), [scriptPath, inputPath, outputPath], {
+  await execFileAsync(/*turbopackIgnore: true*/ getPythonCommand(), [scriptPath, inputPath, outputPath], {
     timeout: 60000,
     maxBuffer: 4 * 1024 * 1024,
   });

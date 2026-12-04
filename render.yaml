@@ -3,7 +3,7 @@ services:
     name: nss-unit-635-portfolio
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /
     envVars:
