@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Check, RotateCcw, Upload } from "lucide-react";
 import type { SiteSettings } from "@/types/portfolio";
+import { uploadImageFile } from "@/lib/client-image";
 
 interface LogoManagementPanelProps {
   settings: SiteSettings;
@@ -33,26 +34,12 @@ export function LogoManagementPanel({
     setUploadingSlot(slot);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("category", "logos");
-
-      const uploadRes = await fetch("/api/admin/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const uploadJson = (await uploadRes.json()) as {
-        url?: string;
-        error?: string;
-      };
-      if (!uploadRes.ok || !uploadJson.url) {
-        throw new Error(uploadJson.error || "Failed to upload logo.");
-      }
+      const { url: uploadedUrl } = await uploadImageFile(file, "logos");
 
       const patchBody =
         slot === "college"
-          ? { collegeLogoUrl: uploadJson.url }
-          : { nssLogoUrl: uploadJson.url };
+          ? { collegeLogoUrl: uploadedUrl }
+          : { nssLogoUrl: uploadedUrl };
 
       const saveRes = await fetch("/api/admin/settings", {
         method: "PATCH",
@@ -227,7 +214,7 @@ export function LogoManagementPanel({
               <input
                 ref={collegeInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept="image/*,.svg"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -278,7 +265,7 @@ export function LogoManagementPanel({
               <input
                 ref={nssInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept="image/*,.svg"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];

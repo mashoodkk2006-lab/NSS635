@@ -127,6 +127,15 @@ async function initSchema(): Promise<void> {
     )
   `);
 
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS uploaded_assets (
+      asset_key  VARCHAR(255) NOT NULL PRIMARY KEY,
+      mime_type  VARCHAR(100) NOT NULL,
+      data       MEDIUMBLOB   NOT NULL,
+      created_at VARCHAR(30)  NOT NULL
+    )
+  `);
+
   // Insert default site settings
   const now = new Date().toISOString();
   const defaults: [string, string][] = [
@@ -506,4 +515,42 @@ export async function countExecutives(): Promise<{
     published: Number(row.published) ?? 0,
     draft: Number(row.draft) ?? 0,
   };
+}
+
+// ─── Uploaded binary asset storage (TiDB) ────────────────────────────────────
+
+export async function saveDbAsset(
+  assetKey: string,
+  mimeType: string,
+  data: Buffer
+): Promise<void> {
+  const pool = await ready();
+  const now = new Date().toISOString();
+  await pool.execute(
+    `INSERT INTO uploaded_assets (asset_key, mime_type, data, created_at)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE mime_type = VALUES(mime_type), data = VALUES(data), created_at = VALUES(created_at)`,
+    [assetKey, mimeType, data, now]
+  );
+}
+
+export async function getDbAsset(
+  assetKey: string
+): Promise<{ mimeType: string; data: Buffer } | null> {
+  const pool = await ready();
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    `SELECT mime_type, data FROM uploaded_assets WHERE asset_key = ?`,
+    [assetKey]
+  );
+  const row = rows[0] as { mime_type: string; data: Buffer | Uint8Array } | undefined;
+  if (!row) return null;
+  return {
+    mimeType: row.mime_type,
+    data: Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data),
+  };
+}
+
+export async function deleteDbAsset(assetKey: string): Promise<void> {
+  const pool = await ready();
+  await pool.execute(`DELETE FROM uploaded_assets WHERE asset_key = ?`, [assetKey]);
 }

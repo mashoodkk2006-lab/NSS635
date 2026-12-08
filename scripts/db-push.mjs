@@ -398,6 +398,15 @@ async function main() {
       )
     `);
 
+    await conn.execute(`
+      CREATE TABLE IF NOT EXISTS uploaded_assets (
+        asset_key  VARCHAR(255) NOT NULL PRIMARY KEY,
+        mime_type  VARCHAR(100) NOT NULL,
+        data       MEDIUMBLOB   NOT NULL,
+        created_at VARCHAR(30)  NOT NULL
+      )
+    `);
+
     const now = new Date().toISOString();
     const defaults = [
       ["college_logo_url", "/logos/college-alazhar.png"],

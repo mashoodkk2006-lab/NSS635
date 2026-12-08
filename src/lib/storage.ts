@@ -1,69 +1,79 @@
 /**
  * File storage layer.
  *
- * In production (Render) → uploads go to an S3-compatible bucket
- * (Cloudflare R2, AWS S3, Backblaze B2, etc.) via AWS SDK v3.
- *
- * In local development → files are written to data/uploads/ on disk.
- *
- * Required env vars for cloud storage:
- *   STORAGE_PROVIDER=s3           (set this in Render env)
- *   S3_ENDPOINT                   (e.g. https://<account>.r2.cloudflarestorage.com)
- *   S3_BUCKET                     (bucket name)
- *   S3_REGION                     (e.g. auto for R2, us-east-1 for AWS)
- *   S3_ACCESS_KEY_ID
- *   S3_SECRET_ACCESS_KEY
- *   S3_PUBLIC_URL_BASE            (e.g. https://pub-xxx.r2.dev or your CDN URL)
- *
- * When STORAGE_PROVIDER is not "s3", the local filesystem is used.
+ * Modes:
+ *   - STORAGE_PROVIDER=s3   → uploads go to an S3-compatible bucket (R2 / AWS S3).
+ *   - Default ("db" / "local") → uploads are stored persistently in TiDB (`uploaded_assets`)
+ *     so images uploaded from any device (phone, laptop, Render, local) are immediately
+ *     accessible everywhere and survive Render container restarts.
+ *     Local disk (`data/uploads/`) is still checked as a read fallback for legacy files.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { deleteDbAsset, getDbAsset, saveDbAsset } from "@/lib/db";
 
 export type UploadCategory = "profiles" | "logos" | "achievements";
 
-const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB (fits safely inside TiDB row limit)
 
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
   "image/jpg": ".jpg",
+  "image/pjpeg": ".jpg",
   "image/webp": ".webp",
   "image/svg+xml": ".svg",
 };
 
-// ─── Provider detection ──────────────────────────────────────────────────────
+const MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+};
 
 function isS3StorageEnabled(): boolean {
   return process.env.STORAGE_PROVIDER === "s3";
 }
 
-// ─── Local filesystem (dev) ──────────────────────────────────────────────────
+function resolveMimeAndExt(file: File): { mimeType: string; ext: string } | null {
+  const rawMime = (file.type || "").toLowerCase().split(";")[0].trim();
+  if (rawMime && ALLOWED_MIME_TYPES[rawMime]) {
+    return {
+      mimeType: rawMime === "image/jpg" || rawMime === "image/pjpeg" ? "image/jpeg" : rawMime,
+      ext: ALLOWED_MIME_TYPES[rawMime],
+    };
+  }
+  const fileExt = path.extname(file.name || "").toLowerCase();
+  if (fileExt && MIME_BY_EXT[fileExt]) {
+    return {
+      mimeType: MIME_BY_EXT[fileExt],
+      ext: fileExt === ".jpeg" ? ".jpg" : fileExt,
+    };
+  }
+  return null;
+}
 
 function getUploadsRoot(): string {
   const configured = process.env.UPLOADS_DIR;
   return configured ? path.resolve(configured) : path.join(process.cwd(), "data", "uploads");
 }
 
-function ensureCategoryDir(category: UploadCategory): string {
-  const dir = path.join(getUploadsRoot(), category);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+function validateSegments(
+  segments: string[]
+): { category: UploadCategory; filename: string; assetKey: string } | null {
+  if (!segments || segments.length !== 2) return null;
+  const [category, filename] = segments;
+  if (category !== "profiles" && category !== "logos" && category !== "achievements") {
+    return null;
+  }
+  if (!/^[a-zA-Z0-9._-]+$/.test(filename) || filename.includes("..")) {
+    return null;
+  }
+  return { category, filename, assetKey: `${category}/${filename}` };
 }
-
-async function saveToLocalDisk(
-  buffer: Buffer,
-  category: UploadCategory,
-  filename: string
-): Promise<string> {
-  const dir = ensureCategoryDir(category);
-  const targetPath = path.join(dir, filename);
-  fs.writeFileSync(targetPath, buffer);
-  return `/api/uploads/${category}/${filename}`;
-}
-
-// ─── S3-compatible (production) ──────────────────────────────────────────────
 
 async function saveToS3(
   buffer: Buffer,
@@ -108,18 +118,22 @@ async function saveToS3(
   return `${publicUrlBase.replace(/\/$/, "")}/${key}`;
 }
 
-// ─── Public API ───────────────────────────────────────────────────────────────
-
 export async function saveUploadedFile(
   file: File,
   category: UploadCategory,
   options?: { allowSvg?: boolean }
 ): Promise<string> {
   if (!file || file.size === 0) throw new Error("No image file provided.");
-  if (file.size > MAX_FILE_BYTES) throw new Error("Image file size must be 8 MB or smaller.");
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error("Image file size must be 5 MB or smaller.");
+  }
 
-  const ext = ALLOWED_MIME_TYPES[file.type];
-  if (!ext) throw new Error("Unsupported image format. Please upload PNG, JPG, WebP, or SVG.");
+  const resolved = resolveMimeAndExt(file);
+  if (!resolved) {
+    throw new Error("Unsupported image format. Please upload a PNG, JPG, WebP, or SVG image.");
+  }
+  const { mimeType, ext } = resolved;
+
   if (ext === ".svg" && !options?.allowSvg) {
     throw new Error("SVG files are only supported for institutional logos.");
   }
@@ -136,9 +150,11 @@ export async function saveUploadedFile(
   const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 12)}${ext}`;
 
   if (isS3StorageEnabled()) {
-    return saveToS3(buffer, category, filename, file.type);
+    return saveToS3(buffer, category, filename, mimeType);
   }
-  return saveToLocalDisk(buffer, category, filename);
+
+  await saveDbAsset(`${category}/${filename}`, mimeType, buffer);
+  return `/api/uploads/${category}/${filename}`;
 }
 
 export async function saveUploadedBuffer(
@@ -151,42 +167,69 @@ export async function saveUploadedBuffer(
   if (isS3StorageEnabled()) {
     return saveToS3(buffer, category, filename, mimeType);
   }
-  return saveToLocalDisk(buffer, category, filename);
+  await saveDbAsset(`${category}/${filename}`, mimeType, buffer);
+  return `/api/uploads/${category}/${filename}`;
+}
+
+export async function readUploadedAsset(
+  segments: string[]
+): Promise<{ data: Buffer; mimeType: string } | null> {
+  const parsed = validateSegments(segments);
+  if (!parsed) return null;
+
+  // 1. Primary: read from TiDB persistent asset store
+  const dbAsset = await getDbAsset(parsed.assetKey);
+  if (dbAsset) return dbAsset;
+
+  // 2. Fallback: legacy local disk files (if present in dev)
+  const root = getUploadsRoot();
+  const diskPath = path.resolve(root, parsed.category, parsed.filename);
+  if (
+    diskPath.startsWith(path.resolve(root) + path.sep) &&
+    fs.existsSync(/*turbopackIgnore: true*/ diskPath)
+  ) {
+    const ext = path.extname(diskPath).toLowerCase();
+    return {
+      data: fs.readFileSync(/*turbopackIgnore: true*/ diskPath),
+      mimeType: MIME_BY_EXT[ext] || "application/octet-stream",
+    };
+  }
+
+  return null;
 }
 
 export async function deleteUploadedAsset(assetUrl: string | null | undefined): Promise<void> {
-  if (!assetUrl) return;
+  if (!assetUrl || !assetUrl.startsWith("/api/uploads/")) return;
+  const rel = assetUrl.slice("/api/uploads/".length);
+  const parsed = validateSegments(rel.split("/"));
+  if (!parsed) return;
 
-  if (assetUrl.startsWith("/api/uploads/")) {
-    if (isS3StorageEnabled()) return;
-    const rel = assetUrl.slice("/api/uploads/".length);
-    const segments = rel.split("/");
-    if (segments.length !== 2) return;
-    const [category, filename] = segments;
-    if (!["profiles", "logos", "achievements"].includes(category)) return;
-    if (!/^[a-zA-Z0-9._-]+$/.test(filename) || filename.includes("..")) return;
-    const root = getUploadsRoot();
-    const resolved = path.resolve(root, category, filename);
-    if (!resolved.startsWith(path.resolve(root) + path.sep)) return;
-    if (fs.existsSync(/*turbopackIgnore: true*/ resolved)) {
-      try {
-        fs.unlinkSync(/*turbopackIgnore: true*/ resolved);
-      } catch {
-        // Ignore deletion errors for already-removed files
-      }
+  try {
+    await deleteDbAsset(parsed.assetKey);
+  } catch {
+    // Ignore DB cleanup errors
+  }
+
+  const root = getUploadsRoot();
+  const diskPath = path.resolve(root, parsed.category, parsed.filename);
+  if (
+    diskPath.startsWith(path.resolve(root) + path.sep) &&
+    fs.existsSync(/*turbopackIgnore: true*/ diskPath)
+  ) {
+    try {
+      fs.unlinkSync(/*turbopackIgnore: true*/ diskPath);
+    } catch {
+      // Ignore disk deletion errors
     }
   }
 }
 
-/** Only used for local-disk serving via /api/uploads/[...path] route */
 export function resolveUploadPath(segments: string[]): string | null {
   if (isS3StorageEnabled()) return null;
-  if (!segments || segments.length !== 2) return null;
-  const [category, filename] = segments;
-  if (!["profiles", "logos", "achievements"].includes(category)) return null;
-  if (!/^[a-zA-Z0-9._-]+$/.test(filename) || filename.includes("..")) return null;
+  const parsed = validateSegments(segments);
+  if (!parsed) return null;
   const root = getUploadsRoot();
-  const resolved = path.resolve(root, category, filename);
+  const resolved = path.resolve(root, parsed.category, parsed.filename);
   if (!resolved.startsWith(path.resolve(root) + path.sep)) return null;
   return resolved;
 }

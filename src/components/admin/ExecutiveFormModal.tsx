@@ -21,6 +21,7 @@ import {
   type SiteSettings,
 } from "@/types/portfolio";
 import { normalizeSlug } from "@/lib/slug";
+import { uploadImageFile } from "@/lib/client-image";
 import { ProfileImageEditor } from "@/components/admin/ProfileImageEditor";
 import { ExecutivePortfolioView } from "@/components/portfolio/ExecutivePortfolioView";
 
@@ -110,13 +111,8 @@ export function ExecutiveFormModal({
     setError(null);
     setUploadingFlagship(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("category", "logos");
-      const res = await fetch("/api/admin/upload", { method: "POST", body: formData });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error || "Upload failed.");
-      setFlagshipLogoUrl(data.url);
+      const { url } = await uploadImageFile(file, "logos");
+      setFlagshipLogoUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Logo upload failed.");
     } finally {
@@ -128,15 +124,10 @@ export function ExecutiveFormModal({
     setError(null);
     setUploadingAchIdx(idx);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("category", "achievements");
-      const res = await fetch("/api/admin/upload", { method: "POST", body: formData });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error || "Upload failed.");
+      const { url } = await uploadImageFile(file, "achievements");
 
       setAchievements((prev) =>
-        prev.map((item, i) => (i === idx ? { ...item, imageUrl: data.url! } : item))
+        prev.map((item, i) => (i === idx ? { ...item, imageUrl: url } : item))
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Achievement image upload failed.");
@@ -488,7 +479,7 @@ export function ExecutiveFormModal({
               <input
                 ref={flagshipFileRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept="image/*,.svg"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -755,7 +746,7 @@ export function ExecutiveFormModal({
                             : "Optional Image"}
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp"
+                          accept="image/*"
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0];

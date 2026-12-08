@@ -9,7 +9,7 @@ import {
   removeBackgroundLocally,
 } from "@/lib/bg-removal";
 import {
-  resolveUploadPath,
+  readUploadedAsset,
   saveUploadedBuffer,
 } from "@/lib/storage";
 
@@ -49,7 +49,6 @@ export async function POST(request: Request) {
     }
 
     let sourceBuffer: Buffer | null = null;
-    let sourceFilePath: string | null = null;
     let fileName = "portrait.png";
     const contentType = request.headers.get("content-type") || "";
 
@@ -65,10 +64,9 @@ export async function POST(request: Request) {
       if (typeof body.imageUrl === "string") {
         if (body.imageUrl.startsWith("/api/uploads/")) {
           const rel = body.imageUrl.slice("/api/uploads/".length);
-          const resolved = resolveUploadPath(rel.split("/"));
-          if (resolved && fs.existsSync(/*turbopackIgnore: true*/ resolved)) {
-            sourceFilePath = resolved;
-            sourceBuffer = fs.readFileSync(/*turbopackIgnore: true*/ resolved);
+          const asset = await readUploadedAsset(rel.split("/"));
+          if (asset) {
+            sourceBuffer = asset.data;
           }
         } else if (/^https:\/\//i.test(body.imageUrl)) {
           const upstreamImg = await fetch(body.imageUrl);
@@ -138,18 +136,13 @@ export async function POST(request: Request) {
     );
 
     try {
-      const inputPath =
-        sourceFilePath ||
-        (() => {
-          tempInputPath = path.join(
-            os.tmpdir(),
-            `nss-bg-in-${crypto.randomUUID().slice(0, 8)}.png`
-          );
-          fs.writeFileSync(tempInputPath, sourceBuffer);
-          return tempInputPath;
-        })();
+      tempInputPath = path.join(
+        os.tmpdir(),
+        `nss-bg-in-${crypto.randomUUID().slice(0, 8)}.png`
+      );
+      fs.writeFileSync(tempInputPath, sourceBuffer);
 
-      await removeBackgroundLocally(inputPath, tempOutputPath);
+      await removeBackgroundLocally(tempInputPath, tempOutputPath);
       const outBuffer = fs.readFileSync(tempOutputPath);
       const savedUrl = await saveUploadedBuffer(outBuffer, "profiles", ".png");
 
